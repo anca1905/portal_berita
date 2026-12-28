@@ -72,6 +72,13 @@ $canonicalUrl = postUrl($post['slug']);
 
 // Tags
 $tags = array_filter(array_map('trim', explode(',', $post['tags'] ?? '')));
+$isAdvertorial = false;
+foreach ($tags as $t) {
+    if (in_array(strtolower($t), ['advertorial', 'iklan', 'sponsored', 'loker', 'lowongan kerja'], true)) {
+        $isAdvertorial = true;
+        break;
+    }
+}
 
 include __DIR__ . '/includes/header.php';
 ?>
@@ -151,10 +158,17 @@ include __DIR__ . '/includes/header.php';
 
         <!-- Category + Title -->
         <div style="margin-bottom:20px">
-          <a href="<?= APP_URL ?>/kategori.php?slug=<?= e($post['category_slug']) ?>"
-             style="display:inline-block;background:var(--primary-blue);color:#fff;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding:4px 10px;border-radius:3px;margin-bottom:12px">
-            <?= e($post['category_name']) ?>
-          </a>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <a href="<?= APP_URL ?>/kategori.php?slug=<?= e($post['category_slug']) ?>"
+               style="display:inline-block;background:var(--primary-blue);color:#fff;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding:4px 10px;border-radius:3px;">
+              <?= e($post['category_name']) ?>
+            </a>
+            <?php if ($isAdvertorial): ?>
+            <span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;padding:3px 9px;border-radius:3px;">
+              ADVERTORIAL / KONTEN BERLABEL IKLAN
+            </span>
+            <?php endif; ?>
+          </div>
           <h1 itemprop="headline" class="article-headline">
             <?= e($post['title']) ?>
           </h1>
@@ -241,7 +255,7 @@ include __DIR__ . '/includes/header.php';
 
         <!-- Tags -->
         <?php if (!empty($tags)): ?>
-        <div style="margin-bottom:28px;padding:16px;background:var(--bg-secondary);border-radius:var(--radius-md);">
+        <div style="margin-bottom:18px;padding:16px;background:var(--bg-secondary);border-radius:var(--radius-md);">
           <span style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;margin-right:8px;display:inline-flex;align-items:center;gap:4px;">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
             Tags:
@@ -251,6 +265,11 @@ include __DIR__ . '/includes/header.php';
           <?php endforeach; ?>
         </div>
         <?php endif; ?>
+
+        <!-- Hak Jawab & Koreksi -->
+        <div style="margin-bottom:24px;padding:14px 16px;background:var(--bg-secondary);border-left:3px solid var(--primary-blue);border-radius:var(--radius-sm);font-size:12px;color:var(--text-muted);line-height:1.55;">
+          <strong style="color:var(--text-secondary);">Koreksi &amp; Hak Jawab:</strong> Apabila terdapat kekeliruan informasi atau Anda membutuhkan ruang hak jawab atas berita ini, silakan hubungi redaksi melalui <a href="<?= APP_URL ?>/kontak.php" style="color:var(--primary-blue);font-weight:600;">halaman Kontak Redaksi</a> sesuai <a href="<?= APP_URL ?>/pedoman.php" style="color:var(--primary-blue);font-weight:600;">Pedoman Media Siber</a>.
+        </div>
 
         <!-- Ad -->
         <div style="margin-bottom:28px;text-align:center;">

@@ -91,14 +91,31 @@ function getSettings(): array {
     if ($cache !== null) return $cache;
     
     $settings = [
-        'site_name' => 'XyronNews',
-        'site_tagline' => ' ',
-        'site_logo' => '',
-        'ad_whatsapp' => '081234567890',
-        'ad_email' => 'iklan@xyronnews.com',
-        'ad_price_advertorial' => '250.000',
-        'ad_price_header' => '500.000',
-        'ad_price_sidebar' => '300.000',
+        'site_name'               => 'XyronNews',
+        'site_tagline'            => ' ',
+        'site_logo'               => '',
+        'company_name'            => 'PT Skillance Digital Indonesia',
+        'company_address'         => 'Kabupaten Kolaka, Sulawesi Tenggara, Indonesia',
+        'director_name'           => 'Muh Arsyad Ramsi',
+        'editor_in_chief'         => 'Muhammad Rahwam',
+        'editorial_email'         => 'redaksi@xyronnews.com',
+        'ga_measurement_id'       => '',
+        'social_facebook'         => '',
+        'social_twitter'          => '',
+        'social_instagram'        => '',
+        'social_tiktok'           => '',
+        'social_youtube'          => '',
+        'social_whatsapp_channel' => '',
+        'ad_whatsapp'             => '081234567890',
+        'ad_email'                => 'iklan@xyronnews.com',
+        'ad_price_umkm'           => '150.000',
+        'ad_price_loker'          => '100.000',
+        'ad_price_advertorial'    => '250.000',
+        'ad_price_sidebar'        => '300.000',
+        'ad_price_header'         => '500.000',
+        'ad_price_video'          => '1.000.000',
+        'ad_price_event'          => '1.500.000',
+        'ad_price_corporate'      => '3.500.000',
     ];
 
     try {
@@ -342,7 +359,7 @@ function renderAd(string $position, string $class = '', bool $showPlaceholder = 
         $imgSrc = e($ad['image_url']);
         $target = e($ad['target_url'] ?? '#');
         $title  = e($ad['title']);
-        return "<a href=\"{$target}\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"ad-link {$class}\" title=\"{$title}\">
+        return "<a href=\"{$target}\" target=\"_blank\" rel=\"sponsored noopener noreferrer\" class=\"ad-link {$class}\" title=\"{$title}\">
                     <img src=\"{$imgSrc}\" alt=\"{$title}\" loading=\"lazy\" style=\"max-width:100%;height:auto;border-radius:var(--radius-md);display:block;margin:0 auto;\">
                 </a>";
     }
@@ -451,4 +468,33 @@ function getPartners(): array {
     $db = getDB();
     $stmt = $db->query("SELECT * FROM partners WHERE is_active = 1 ORDER BY menu_order ASC, id DESC");
     return $stmt->fetchAll();
+}
+
+/* ---------- PUBLIC MEDIA STATS ---------- */
+
+function getPublicMediaStats(): array {
+    static $stats = null;
+    if ($stats !== null) return $stats;
+
+    $stats = [
+        'published_posts' => 0,
+        'total_views'     => 0,
+        'avg_views'       => 0,
+    ];
+
+    try {
+        $db = getDB();
+        $row = $db->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(views), 0) AS total_views FROM posts WHERE status = 'published'")->fetch();
+        if ($row) {
+            $cnt = (int) ($row['cnt'] ?? 0);
+            $views = (int) ($row['total_views'] ?? 0);
+            $stats['published_posts'] = $cnt;
+            $stats['total_views']     = $views;
+            $stats['avg_views']       = $cnt > 0 ? (int) round($views / $cnt) : 0;
+        }
+    } catch (Throwable $t) {
+        // Fallback to zeroes
+    }
+
+    return $stats;
 }

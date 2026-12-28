@@ -58,8 +58,9 @@ include __DIR__ . '/includes/header.php';
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
             </div>
             <div>
-              <strong style="color:var(--text-primary);">Gedung Redaksi <?= e(APP_NAME) ?></strong><br>
-              Kendari, Sulawesi Tenggara, Indonesia
+              <strong style="color:var(--text-primary);">Kantor Redaksi <?= e(APP_NAME) ?></strong><br>
+              <span><?= e(getAdSetting('company_name', 'PT Skillance Digital Indonesia')) ?></span><br>
+              <span><?= e(getAdSetting('company_address', 'Kabupaten Kolaka, Sulawesi Tenggara, Indonesia')) ?></span>
             </div>
           </div>
 
@@ -68,8 +69,9 @@ include __DIR__ . '/includes/header.php';
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
             </div>
             <div>
-              <strong style="color:var(--text-primary);">Email Redaksi & Siaran Pers:</strong><br>
-              <a href="mailto:redaksi@xyronnews.com" style="color:var(--primary-blue);font-weight:600;">redaksi@xyronnews.com</a>
+              <strong style="color:var(--text-primary);">Email Redaksi, Rilis & Hak Jawab:</strong><br>
+              <?php $edEmail = getAdSetting('editorial_email', 'redaksi@xyronnews.com'); ?>
+              <a href="mailto:<?= e($edEmail) ?>" style="color:var(--primary-blue);font-weight:600;"><?= e($edEmail) ?></a>
             </div>
           </div>
 

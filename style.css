@@ -2865,19 +2865,23 @@ html, body {
 
 .pricing-price-wrap {
   margin-top: 14px;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .pricing-currency {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 700;
   color: var(--text-secondary);
-  vertical-align: top;
 }
 
 .pricing-amount {
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 900;
   color: var(--primary-blue);
+  line-height: 1.1;
 }
 
 .pricing-period {

@@ -64,9 +64,29 @@ $breakingPosts = $db->query("SELECT title, slug FROM posts WHERE status='publish
     "@type": "NewsMediaOrganization",
     "name": <?= json_encode(APP_NAME) ?>,
     "url": <?= json_encode(APP_URL) ?>,
-    "logo": <?= json_encode(getLogoUrl()) ?>
+    "logo": <?= json_encode(getLogoUrl()) ?>,
+    "publishingPrinciples": <?= json_encode(APP_URL . '/pedoman.php') ?>,
+    "correctionsPolicy": <?= json_encode(APP_URL . '/pedoman.php') ?>,
+    "address": {
+      "@type": "PostalAddress",
+      "addressLocality": <?= json_encode($__globalSettings['company_address'] ?? 'Kabupaten Kolaka, Sulawesi Tenggara') ?>,
+      "addressCountry": "ID"
+    }
   }
   </script>
+  <?php
+  $gaId = trim($__globalSettings['ga_measurement_id'] ?? '');
+  if ($gaId !== '' && preg_match('/^G-[A-Z0-9]+$/i', $gaId)):
+  ?>
+  <!-- Google tag (gtag.js) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=<?= e($gaId) ?>"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '<?= e($gaId) ?>');
+  </script>
+  <?php endif; ?>
 
   <!-- Dark Mode Anti-FOUC -->
   <script>
