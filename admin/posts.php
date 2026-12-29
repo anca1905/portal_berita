@@ -12,6 +12,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = (int) ($_POST['id'] ?? 0);
 
     if ($action === 'delete' && $id) {
+        ensurePostCategoriesTable();
+        $db->prepare("DELETE FROM post_categories WHERE post_id = ?")->execute([$id]);
         $db->prepare("DELETE FROM posts WHERE id = ?")->execute([$id]);
         flashMessage('success', 'Artikel berhasil dihapus.');
         header('Location: ' . APP_URL . '/admin/posts.php'); exit;
@@ -26,13 +28,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'bulk_delete') {
         $ids = array_filter(array_map('intval', $_POST['selected_ids'] ?? []));
         if ($ids) {
+            ensurePostCategoriesTable();
             $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $db->prepare("DELETE FROM post_categories WHERE post_id IN ({$placeholders})")->execute($ids);
             $db->prepare("DELETE FROM posts WHERE id IN ({$placeholders})")->execute($ids);
             flashMessage('success', count($ids) . ' artikel berhasil dihapus.');
         }
         header('Location: ' . APP_URL . '/admin/posts.php'); exit;
     }
 }
+
+ensurePostCategoriesTable();
 
 // Filters
 $filterStatus = $_GET['status'] ?? '';
@@ -47,7 +53,11 @@ $params = [];
 if ($filterStatus && in_array($filterStatus, ['draft','pending','published'])) {
     $where[] = 'p.status = ?'; $params[] = $filterStatus;
 }
-if ($filterCat) { $where[] = 'p.category_id = ?'; $params[] = $filterCat; }
+if ($filterCat) {
+    $where[] = '(p.category_id = ? OR EXISTS (SELECT 1 FROM post_categories pc WHERE pc.post_id = p.id AND pc.category_id = ?))';
+    $params[] = $filterCat;
+    $params[] = $filterCat;
+}
 if ($search) { $where[] = 'p.title LIKE ?'; $params[] = '%' . $search . '%'; }
 
 $whereStr = implode(' AND ', $where);
@@ -69,6 +79,7 @@ $posts = $db->prepare(
 );
 $posts->execute($dataParams);
 $posts = $posts->fetchAll();
+$postCatsMap = getPostCategoriesMap(array_column($posts, 'id'));
 
 $categories = getCategories();
 $totalPages = (int) ceil($total / $perPage);
@@ -151,7 +162,18 @@ function buildUrl(array $params = []): string {
                 <?= e($post['author_name'] ?? 'Redaksi') ?> · ID: <?= $post['id'] ?>
               </div>
             </td>
-            <td><span style="font-size:12px;color:var(--admin-text-muted)"><?= e($post['category_name'] ?? '-') ?></span></td>
+            <td>
+              <?php $rowCats = $postCatsMap[(int)$post['id']] ?? []; ?>
+              <?php if (!empty($rowCats)): ?>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                  <?php foreach ($rowCats as $rc): ?>
+                  <span style="font-size:11px;background:var(--admin-bg);color:var(--admin-text);padding:2px 7px;border-radius:4px;border:1px solid var(--admin-border);white-space:nowrap;"><?= e($rc['name']) ?></span>
+                  <?php endforeach; ?>
+                </div>
+              <?php else: ?>
+                <span style="font-size:12px;color:var(--admin-text-muted)"><?= e($post['category_name'] ?? '-') ?></span>
+              <?php endif; ?>
+            </td>
             <td>
               <form method="POST" style="display:inline">
                 <input type="hidden" name="csrf_token" value="<?= e(csrfToken()) ?>">

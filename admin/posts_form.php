@@ -20,9 +20,11 @@ try {
     // Abaikan jika sudah LONGTEXT atau tabel belum ada
 }
 
+ensurePostCategoriesTable();
 $categories = getCategories();
 $errors = [];
 $post = null;
+$selectedCategoryIds = [];
 
 // Load existing post for edit
 if ($isEdit && $postId) {
@@ -30,6 +32,7 @@ if ($isEdit && $postId) {
     $stmt->execute([$postId]);
     $post = $stmt->fetch();
     if (!$post) { flashMessage('error', 'Artikel tidak ditemukan.'); header('Location: ' . APP_URL . '/admin/posts.php'); exit; }
+    $selectedCategoryIds = array_column(getPostCategories($postId), 'id');
 }
 
 // Handle form submission — BEFORE any HTML output
@@ -40,14 +43,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_post'])) {
     $slug       = sanitize($_POST['slug'] ?? '') ?: slugify($title);
     $summary    = sanitize($_POST['summary'] ?? '');
     $content    = $_POST['content'] ?? '';  // HTML from TinyMCE (not sanitized to preserve formatting)
-    $categoryId = (int) ($_POST['category_id'] ?? 0);
+    $rawCatIds  = $_POST['category_ids'] ?? (isset($_POST['category_id']) ? [$_POST['category_id']] : []);
+    $selectedCategoryIds = array_values(array_unique(array_filter(array_map('intval', (array) $rawCatIds), fn($id) => $id > 0)));
+    $categoryId = $selectedCategoryIds[0] ?? 0;
     $tags       = sanitize($_POST['tags'] ?? '');
     $status     = in_array($_POST['status'] ?? '', ['draft','pending','published']) ? $_POST['status'] : 'draft';
     $publishedAt= $status === 'published' ? ($_POST['published_at'] ?: date('Y-m-d H:i:s')) : ($post['published_at'] ?? null);
 
     // Validate
     if (strlen($title) < 5) $errors[] = 'Judul minimal 5 karakter.';
-    if (!$categoryId) $errors[] = 'Pilih kategori.';
+    if (empty($selectedCategoryIds)) $errors[] = 'Pilih minimal 1 kategori.';
     if (strlen($content) < 20) $errors[] = 'Konten terlalu singkat.';
 
     // Slug uniqueness
@@ -158,6 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_post'])) {
                 "UPDATE posts SET title=?, slug=?, content=?, summary=?, category_id=?,
                  tags=?, status=?, image=?, editor_id=?, published_at=? WHERE id=?"
             )->execute([$title, $slug, $content, $summary, $categoryId, $tags, $status, $imagePath, $admin['id'], $publishedAt, $postId]);
+            syncPostCategories($postId, $selectedCategoryIds);
             flashMessage('success', 'Artikel berhasil diperbarui.');
             header('Location: ' . APP_URL . '/admin/posts_form.php?id=' . $postId); exit;
         } else {
@@ -165,7 +171,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_post'])) {
                 "INSERT INTO posts (title, slug, content, summary, category_id, tags, author_id, status, image, published_at)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             )->execute([$title, $slug, $content, $summary, $categoryId, $tags, $admin['id'], $status, $imagePath, $publishedAt]);
-            $newId = $db->lastInsertId();
+            $newId = (int) $db->lastInsertId();
+            syncPostCategories($newId, $selectedCategoryIds);
             flashMessage('success', 'Artikel berhasil disimpan.');
             header('Location: ' . APP_URL . '/admin/posts_form.php?id=' . $newId); exit;
         }
@@ -269,16 +276,24 @@ require_once __DIR__ . '/includes/admin_header.php';
         </div>
       </div>
 
-      <!-- Category -->
+      <!-- Category (Multi-Select) -->
       <div class="admin-card">
-        <div class="admin-card-header"><span class="admin-card-title">Kategori <span class="req">*</span></span></div>
+        <div class="admin-card-header">
+          <span class="admin-card-title">Kategori <span class="req">*</span></span>
+          <span style="font-size:11px;color:var(--admin-text-muted)">Bisa pilih &gt; 1</span>
+        </div>
         <div class="admin-card-body">
-          <select name="category_id" class="form-control" required>
-            <option value="">-- Pilih Kategori --</option>
-            <?php foreach ($categories as $cat): ?>
-            <option value="<?= $cat['id'] ?>" <?= $v('category_id') == $cat['id'] ? 'selected' : '' ?>><?= e($cat['name']) ?></option>
+          <div style="display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;padding-right:4px;">
+            <?php foreach ($categories as $cat):
+              $isChecked = in_array((int)$cat['id'], $selectedCategoryIds, true);
+            ?>
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid <?= $isChecked ? 'var(--admin-blue)' : 'var(--admin-border)' ?>;border-radius:6px;cursor:pointer;background:<?= $isChecked ? 'rgba(0,71,204,0.06)' : 'transparent' ?>;font-size:13px;font-weight:<?= $isChecked ? '600' : '500' ?>;">
+              <input type="checkbox" name="category_ids[]" value="<?= $cat['id'] ?>" <?= $isChecked ? 'checked' : '' ?> style="width:15px;height:15px;accent-color:var(--admin-blue);cursor:pointer;">
+              <span><?= e($cat['name']) ?></span>
+            </label>
             <?php endforeach; ?>
-          </select>
+          </div>
+          <div class="form-hint" style="margin-top:8px">Centang 1 atau lebih kategori (misal: Kolaka + Peristiwa).</div>
         </div>
       </div>
 

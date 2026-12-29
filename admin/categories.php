@@ -3,6 +3,7 @@
 $adminPageTitle = 'Manajemen Kategori';
 require_once __DIR__ . '/includes/admin_header.php';
 $db = getDB();
+ensurePostCategoriesTable();
 
 // Restrict to admin/editor
 requireRole('admin', 'editor');
@@ -33,13 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'delete') {
         $id = (int) ($_POST['id'] ?? 0);
-        // Check if category has posts
-        $count = (int) $db->prepare("SELECT COUNT(*) FROM posts WHERE category_id = ?")->execute([$id]) ? 0 : 0;
-        $stmt = $db->prepare("SELECT COUNT(*) FROM posts WHERE category_id = ?");
-        $stmt->execute([$id]);
+        // Check if category has posts (primary or secondary)
+        $stmt = $db->prepare("SELECT COUNT(DISTINCT p.id) FROM posts p LEFT JOIN post_categories pc ON pc.post_id = p.id WHERE p.category_id = ? OR pc.category_id = ?");
+        $stmt->execute([$id, $id]);
         $count = (int) $stmt->fetchColumn();
         if ($count > 0) {
-            flashMessage('error', "Kategori tidak bisa dihapus karena memiliki {$count} artikel. Pindahkan artikel terlebih dahulu.");
+            flashMessage('error', "Kategori tidak bisa dihapus karena digunakan oleh {$count} artikel. Ubah kategori artikel tersebut terlebih dahulu.");
         } else {
             $db->prepare("DELETE FROM categories WHERE id = ?")->execute([$id]);
             flashMessage('success', 'Kategori berhasil dihapus.');
@@ -49,9 +49,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $categories = $db->query(
-    "SELECT c.*, COUNT(p.id) AS post_count
+    "SELECT c.*, COUNT(DISTINCT p.id) AS post_count
      FROM categories c
-     LEFT JOIN posts p ON c.id = p.category_id AND p.status = 'published'
+     LEFT JOIN post_categories pc ON c.id = pc.category_id
+     LEFT JOIN posts p ON (p.id = pc.post_id OR p.category_id = c.id) AND p.status = 'published'
      GROUP BY c.id
      ORDER BY c.menu_order ASC"
 )->fetchAll();

@@ -172,6 +172,99 @@ function getCategoryById(int $id): ?array {
     return $stmt->fetch() ?: null;
 }
 
+/* ---------- MULTI-CATEGORY HELPERS ---------- */
+
+function ensurePostCategoriesTable(): void {
+    static $done = false;
+    if ($done) return;
+    $db = getDB();
+    $db->exec(
+        "CREATE TABLE IF NOT EXISTS `post_categories` (
+            `post_id` INT NOT NULL,
+            `category_id` INT NOT NULL,
+            PRIMARY KEY (`post_id`, `category_id`),
+            KEY `idx_pc_category_id` (`category_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+    // Backfill existing posts into pivot table safely
+    $db->exec("INSERT IGNORE INTO `post_categories` (`post_id`, `category_id`) SELECT `id`, `category_id` FROM `posts` WHERE `category_id` > 0");
+    $done = true;
+}
+
+function getPostCategories(int $postId): array {
+    $map = getPostCategoriesMap([$postId]);
+    return $map[$postId] ?? [];
+}
+
+function getPostCategoriesMap(array $postIds): array {
+    $postIds = array_values(array_unique(array_filter(array_map('intval', $postIds), fn($id) => $id > 0)));
+    if (empty($postIds)) return [];
+
+    $db = getDB();
+    $placeholders = implode(',', array_fill(0, count($postIds), '?'));
+    $sql = "SELECT pc.post_id, c.id, c.name, c.slug
+            FROM post_categories pc
+            INNER JOIN categories c ON c.id = pc.category_id
+            WHERE pc.post_id IN ({$placeholders})
+            ORDER BY c.menu_order ASC, c.id ASC";
+    try {
+        $stmt = $db->prepare($sql);
+        $stmt->execute($postIds);
+        $rows = $stmt->fetchAll();
+    } catch (Throwable $t) {
+        ensurePostCategoriesTable();
+        $stmt = $db->prepare($sql);
+        $stmt->execute($postIds);
+        $rows = $stmt->fetchAll();
+    }
+
+    $map = [];
+    foreach ($rows as $r) {
+        $pid = (int) $r['post_id'];
+        $map[$pid][] = [
+            'id'   => (int) $r['id'],
+            'name' => $r['name'],
+            'slug' => $r['slug'],
+        ];
+    }
+
+    // Fallback for any post without pivot rows yet
+    $missing = array_values(array_diff($postIds, array_keys($map)));
+    if (!empty($missing)) {
+        $missPh = implode(',', array_fill(0, count($missing), '?'));
+        $fbStmt = $db->prepare(
+            "SELECT p.id AS post_id, c.id, c.name, c.slug
+             FROM posts p
+             INNER JOIN categories c ON c.id = p.category_id
+             WHERE p.id IN ({$missPh})"
+        );
+        $fbStmt->execute($missing);
+        foreach ($fbStmt->fetchAll() as $r) {
+            $pid = (int) $r['post_id'];
+            $map[$pid][] = [
+                'id'   => (int) $r['id'],
+                'name' => $r['name'],
+                'slug' => $r['slug'],
+            ];
+        }
+    }
+
+    return $map;
+}
+
+function syncPostCategories(int $postId, array $categoryIds): void {
+    ensurePostCategoriesTable();
+    $cleanIds = array_values(array_unique(array_filter(array_map('intval', $categoryIds), fn($id) => $id > 0)));
+    $db = getDB();
+    $db->prepare("DELETE FROM post_categories WHERE post_id = ?")->execute([$postId]);
+    if (!empty($cleanIds)) {
+        $ins = $db->prepare("INSERT IGNORE INTO post_categories (post_id, category_id) VALUES (?, ?)");
+        foreach ($cleanIds as $cid) {
+            $ins->execute([$postId, $cid]);
+        }
+    }
+}
+
 /* ---------- POSTS ---------- */
 
 function getPublishedPosts(int $limit = 10, int $offset = 0, ?int $categoryId = null): array {
@@ -179,7 +272,8 @@ function getPublishedPosts(int $limit = 10, int $offset = 0, ?int $categoryId = 
     $where = "p.status = 'published'";
     $params = [];
     if ($categoryId) {
-        $where .= " AND p.category_id = ?";
+        $where .= " AND (p.category_id = ? OR EXISTS (SELECT 1 FROM post_categories pc WHERE pc.post_id = p.id AND pc.category_id = ?))";
+        $params[] = $categoryId;
         $params[] = $categoryId;
     }
     $params[] = $limit;
@@ -192,9 +286,19 @@ function getPublishedPosts(int $limit = 10, int $offset = 0, ?int $categoryId = 
             WHERE {$where}
             ORDER BY p.published_at DESC
             LIMIT ? OFFSET ?";
-    $stmt = $db->prepare($sql);
-    $stmt->execute($params);
-    return $stmt->fetchAll();
+    try {
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    } catch (Throwable $t) {
+        if ($categoryId) {
+            ensurePostCategoriesTable();
+            $stmt = $db->prepare($sql);
+            $stmt->execute($params);
+            return $stmt->fetchAll();
+        }
+        throw $t;
+    }
 }
 
 function getPostBySlug(string $slug): ?array {
@@ -226,15 +330,30 @@ function incrementViews(int $postId): void {
     $db->prepare("UPDATE posts SET views = views + 1 WHERE id = ?")->execute([$postId]);
 }
 
-function getRelatedPosts(int $postId, int $categoryId, int $limit = 4): array {
+function getRelatedPosts(int $postId, $categoryIds, int $limit = 4): array {
+    $catList = is_array($categoryIds) ? $categoryIds : [$categoryIds];
+    $catList = array_values(array_unique(array_filter(array_map('intval', $catList), fn($id) => $id > 0)));
+    if (empty($catList)) return [];
+
     $db = getDB();
-    $stmt = $db->prepare("SELECT p.*, c.name AS category_name, c.slug AS category_slug
-                           FROM posts p
-                           LEFT JOIN categories c ON p.category_id = c.id
-                           WHERE p.category_id = ? AND p.id != ? AND p.status = 'published'
-                           ORDER BY p.published_at DESC LIMIT ?");
-    $stmt->execute([$categoryId, $postId, $limit]);
-    return $stmt->fetchAll();
+    $ph = implode(',', array_fill(0, count($catList), '?'));
+    $sql = "SELECT DISTINCT p.*, c.name AS category_name, c.slug AS category_slug
+            FROM posts p
+            LEFT JOIN categories c ON p.category_id = c.id
+            WHERE (p.category_id IN ({$ph}) OR EXISTS (SELECT 1 FROM post_categories pc WHERE pc.post_id = p.id AND pc.category_id IN ({$ph})))
+              AND p.id != ? AND p.status = 'published'
+            ORDER BY p.published_at DESC LIMIT ?";
+    $params = array_merge($catList, $catList, [$postId, $limit]);
+    try {
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    } catch (Throwable $t) {
+        ensurePostCategoriesTable();
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
+    }
 }
 
 function getPopularPosts(int $limit = 5): array {
@@ -266,15 +385,27 @@ function searchPosts(string $keyword, int $limit = 12, int $offset = 0): array {
 
 function countPosts(?int $categoryId = null, string $status = 'published'): int {
     $db = getDB();
-    $where = "status = ?";
+    $where = "p.status = ?";
     $params = [$status];
     if ($categoryId) {
-        $where .= " AND category_id = ?";
+        $where .= " AND (p.category_id = ? OR EXISTS (SELECT 1 FROM post_categories pc WHERE pc.post_id = p.id AND pc.category_id = ?))";
+        $params[] = $categoryId;
         $params[] = $categoryId;
     }
-    $stmt = $db->prepare("SELECT COUNT(*) FROM posts WHERE {$where}");
-    $stmt->execute($params);
-    return (int) $stmt->fetchColumn();
+    $sql = "SELECT COUNT(*) FROM posts p WHERE {$where}";
+    try {
+        $stmt = $db->prepare($sql);
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
+    } catch (Throwable $t) {
+        if ($categoryId) {
+            ensurePostCategoriesTable();
+            $stmt = $db->prepare($sql);
+            $stmt->execute($params);
+            return (int) $stmt->fetchColumn();
+        }
+        throw $t;
+    }
 }
 
 function countSearchResults(string $keyword): int {

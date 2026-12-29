@@ -45,24 +45,20 @@ $popularPosts = getPopularPosts(5);
 // Data mitra
 $partners = getPartners();
 
-// Per-kategori sections (ambil 3 artikel per kategori, untuk 3 kategori pertama by menu_order)
+// Per-kategori sections (ambil 4 artikel per kategori, untuk 4 kategori pertama by menu_order)
 $categories = getCategories();
 $categorySections = [];
+$sectionPostIds = [];
 foreach (array_slice($categories, 0, 4) as $cat) {
-    $stmt = $db->prepare(
-        "SELECT p.*, c.name AS category_name, c.slug AS category_slug, u.full_name AS author_name
-         FROM posts p
-         LEFT JOIN categories c ON p.category_id = c.id
-         LEFT JOIN users u ON p.author_id = u.id
-         WHERE p.status = 'published' AND p.category_id = ?
-         ORDER BY p.published_at DESC LIMIT 4"
-    );
-    $stmt->execute([$cat['id']]);
-    $posts = $stmt->fetchAll();
+    $posts = getPublishedPosts(4, 0, (int) $cat['id']);
     if (!empty($posts)) {
         $categorySections[] = ['category' => $cat, 'posts' => $posts];
+        foreach ($posts as $sp) {
+            $sectionPostIds[] = (int) $sp['id'];
+        }
     }
 }
+$sectionCatsMap = getPostCategoriesMap($sectionPostIds);
 
 include __DIR__ . '/includes/header.php';
 ?>
@@ -238,7 +234,13 @@ include __DIR__ . '/includes/header.php';
                 >
               </a>
               <div class="news-list-content">
-                <div class="news-list-category"><?= e(strtoupper($post['category_name'] ?? '')) ?></div>
+                <?php
+                $itemCats = $sectionCatsMap[(int)$post['id']] ?? [];
+                $catLabel = !empty($itemCats)
+                    ? implode(' · ', array_map(fn($c) => strtoupper($c['name']), $itemCats))
+                    : strtoupper($post['category_name'] ?? '');
+                ?>
+                <div class="news-list-category"><?= e($catLabel) ?></div>
                 <a href="<?= e(postUrl($post['slug'])) ?>" class="news-list-title"><?= e($post['title']) ?></a>
                 <div class="news-list-time"><?= timeAgo($post['published_at']) ?> · <?= formatViews($post['views']) ?> views</div>
               </div>

@@ -74,7 +74,7 @@ include __DIR__ . '/includes/header.php';
           <article class="news-card" tabindex="0">
             <a href="<?= e(postUrl($post['slug'])) ?>" class="news-card-img-wrap">
               <img src="<?= e(postImage($post['image'])) ?>" alt="<?= e($post['title']) ?>" class="news-card-img" width="300" height="188" loading="lazy" onerror="this.src='<?= APP_URL ?>/thumb1.png'">
-              <span class="news-card-badge"><?= e(strtoupper($post['category_name'] ?? '')) ?></span>
+              <span class="news-card-badge"><?= e(strtoupper($category['name'] ?? ($post['category_name'] ?? ''))) ?></span>
             </a>
             <div class="news-card-body">
               <a href="<?= e(postUrl($post['slug'])) ?>">

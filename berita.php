@@ -35,7 +35,9 @@ incrementViews($post['id']);
 // Comments
 $comments = getApprovedComments($post['id']);
 $commentCount = count($comments);
-$relatedPosts = getRelatedPosts($post['id'], $post['category_id'], 4);
+$postCategories = getPostCategories((int) $post['id']);
+$relatedCatIds = !empty($postCategories) ? array_column($postCategories, 'id') : [(int) $post['category_id']];
+$relatedPosts = getRelatedPosts($post['id'], $relatedCatIds, 4);
 $popularPosts = getPopularPosts(5);
 $categories = getCategories();
 
@@ -159,10 +161,19 @@ include __DIR__ . '/includes/header.php';
         <!-- Category + Title -->
         <div style="margin-bottom:20px">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-            <a href="<?= APP_URL ?>/kategori.php?slug=<?= e($post['category_slug']) ?>"
-               style="display:inline-block;background:var(--primary-blue);color:#fff;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding:4px 10px;border-radius:3px;">
-              <?= e($post['category_name']) ?>
-            </a>
+            <?php if (!empty($postCategories)): ?>
+              <?php foreach ($postCategories as $pCat): ?>
+              <a href="<?= e(categoryUrl($pCat['slug'])) ?>"
+                 style="display:inline-block;background:var(--primary-blue);color:#fff;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding:4px 10px;border-radius:3px;">
+                <?= e($pCat['name']) ?>
+              </a>
+              <?php endforeach; ?>
+            <?php else: ?>
+              <a href="<?= APP_URL ?>/kategori.php?slug=<?= e($post['category_slug']) ?>"
+                 style="display:inline-block;background:var(--primary-blue);color:#fff;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding:4px 10px;border-radius:3px;">
+                <?= e($post['category_name']) ?>
+              </a>
+            <?php endif; ?>
             <?php if ($isAdvertorial): ?>
             <span style="display:inline-block;background:#fef3c7;color:#92400e;border:1px solid #f59e0b;font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;padding:3px 9px;border-radius:3px;">
               ADVERTORIAL / KONTEN BERLABEL IKLAN
